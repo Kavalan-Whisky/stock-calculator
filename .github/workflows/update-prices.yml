@@ -1,0 +1,81 @@
+name: Update stock prices (previous business day close)
+
+# 證交所 OpenAPI 不允許瀏覽器跨來源抓取（CORS），改由 Actions 在每個工作日
+# 抓取上一個工作日收盤價，寫入 data.json 供網站同源讀取。
+# 時間為 UTC；台北時間 = UTC+8：
+#   23:00 UTC 日~四 = 07:00 台北 一~五（開盤前，確保拿到前一工作日收盤）
+#   07:30 UTC 一~五 = 15:30 台北（收盤後）
+#   12:00 UTC 一~五 = 20:00 台北（晚間再補抓一次）
+on:
+  schedule:
+    - cron: "0 23 * * 0-4"
+    - cron: "30 7 * * 1-5"
+    - cron: "0 12 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-prices
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch TWSE closing prices and write data.json
+        run: |
+          python3 - <<'PY'
+          import json, urllib.request
+
+          url = "https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL"
+          req = urllib.request.Request(url, headers={"User-Agent": "stock-calculator price updater"})
+          with urllib.request.urlopen(req, timeout=60) as resp:
+              rows = json.load(resp)
+
+          stocks = []
+          for r in rows:
+              try:
+                  price = float(r["ClosingPrice"])
+              except (KeyError, TypeError, ValueError):
+                  continue
+              if price <= 0 or not r.get("Code"):
+                  continue
+              stocks.append({
+                  "code": r["Code"],
+                  "name": r["Name"],
+                  "price": price,
+                  "change": float(r.get("Change") or 0),
+                  "volume": int(float(r.get("TradeVolume") or 0)),
+              })
+
+          if len(stocks) < 500:
+              raise SystemExit(f"Unexpected TWSE payload: only {len(stocks)} stocks")
+
+          d = str(rows[0]["Date"])  # ROC calendar YYYMMDD
+          date = f"{int(d[:3]) + 1911}-{d[3:5]}-{d[5:7]}"
+          data = {
+              "date": date,
+              "source": "TWSE OpenAPI STOCK_DAY_ALL (previous business day close)",
+              "stocks": stocks,
+          }
+          with open("data.json", "w", encoding="utf-8") as f:
+              json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
+          print(f"Wrote data.json: {len(stocks)} stocks, close date {date}")
+          PY
+
+      - name: Commit if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data.json
+          if git diff --cached --quiet; then
+            echo "Prices unchanged; nothing to commit."
+          else
+            DATE=$(python3 -c "import json; print(json.load(open('data.json'))['date'])")
+            git commit -m "Update stock prices to $DATE close"
+            git push
+          fi
