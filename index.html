@@ -120,6 +120,13 @@
   .actions{display:flex; gap:10px; margin-top:16px; flex-wrap:wrap;}
   #copyBtn{background:var(--panel2); color:var(--ink); border:1px solid var(--line);}
   #emptyMsg{display:none; text-align:center; color:var(--muted); padding:36px 10px; font-size:16px;}
+  .disclaimer{
+    margin-top:20px; background:rgba(242,181,68,.07); border:1px solid rgba(242,181,68,.45);
+    border-radius:18px; padding:16px 18px 10px;
+  }
+  .disclaimer h2{font-size:17px; margin:0 0 8px; color:var(--gold);}
+  .disclaimer ul{margin:0; padding-left:20px; color:#d8e0ee; font-size:13.5px; line-height:1.85;}
+  .disclaimer li{margin-bottom:5px;}
   footer{color:var(--muted); font-size:12.5px; line-height:1.8; margin-top:22px; text-align:center;}
   footer a{color:var(--teal);}
 </style>
@@ -128,7 +135,8 @@
 <div class="wrap">
   <header>
     <h1>💰 這筆錢可以買<span class="gold">多少股</span>？</h1>
-    <p>輸入新臺幣金額，立刻看台積電、0050 等台股與 ETF 能買幾股、幾張</p>
+    <p>輸入新臺幣金額，立刻看台積電、0050 等台股與 ETF 能買幾股、幾張<br>
+    股價以上一個工作日（最近一個交易日）收盤價計算，非盤中即時報價</p>
   </header>
 
   <section class="hero">
@@ -191,10 +199,21 @@
     <button id="copyBtn">📋 複製試算結果</button>
   </div>
 
+  <section class="disclaimer" id="disclaimer">
+    <h2>⚠️ 免責聲明</h2>
+    <ul>
+      <li>本站為非營利、僅供教育與資訊參考的試算工具，<b>不構成投資建議、招攬或要約</b>，亦不保證任何獲利。</li>
+      <li>股價採臺灣證券交易所公布之<b>上一個工作日（最近一個交易日）收盤價</b>，非盤中即時報價；實際成交價格可能因市況、漲跌幅與流動性而不同，試算出的股數僅供估計。</li>
+      <li>手續費、稅費與最低收費僅為估算，實際金額依各證券商規定與個人折扣為準；零股交易另有盤中／盤後等相關規定，請向往來券商確認。</li>
+      <li>資料來源可能延遲、錯誤或中斷，本站不保證資料之正確性、完整性與即時性；連不上證交所時顯示之內建範例收盤價可能已過時。</li>
+      <li>投資有風險，買賣前請自行查證官方資訊並審慎評估；投資決策與損益由使用者自行負責。</li>
+    </ul>
+  </section>
+
   <footer>
     股價來源：<a href="https://openapi.twse.com.tw/" target="_blank" rel="noopener">臺灣證券交易所 OpenAPI</a>
-    上市個股每日收盤價（非盤中即時報價）；1 張 = 1,000 股。<br>
-    手續費以 0.1425% × 折扣估算（最低 NT$20），實際費用依各券商規定。本站僅供試算參考，不構成投資建議。
+    上市個股上一個工作日收盤價（非盤中即時報價）；1 張 = 1,000 股。<br>
+    手續費以 0.1425% × 折扣估算（最低 NT$20），實際費用依各券商規定。
   </footer>
 </div>
 <script>
@@ -281,37 +300,68 @@ const lotMode = () => $("modeLot").getAttribute("aria-pressed") === "true";
 const feeRate = () => $("feeToggle").checked
   ? 0.001425 * parseFloat($("feeDiscount").value) : 0;
 
-/* ── 股價載入 ── */
+/* ── 股價載入：上一個工作日收盤價 ──
+   證交所 OpenAPI 不允許瀏覽器跨來源直接抓取（CORS），因此由 GitHub Actions
+   每個工作日自動抓取證交所收盤價寫入同站 data.json，頁面讀 data.json；
+   若 data.json 也讀不到，才嘗試直連證交所，最後退回內建範例收盤價。 */
+function statusFor(date, live){
+  const ageDays = (Date.now() - new Date(date + "T00:00:00+08:00")) / 864e5;
+  if (live && ageDays > 10)
+    return `⚠️ 股價資料為 ${date} 收盤價（已超過 10 天，自動更新可能中斷）`;
+  return live
+    ? `✅ 上一個工作日 ${date} 收盤價（證交所資料，工作日自動更新）`
+    : `⚠️ 讀不到最新股價，顯示 ${date} 內建範例收盤價（可能已過時）`;
+}
 function setStocks(list, date, live){
   stocks = new Map(list.filter(s => s.price > 0).map(s => [s.code, s]));
   custom.forEach(c => stocks.set(c.code, c));
   dataDate = date; dataLive = live;
-  $("statusText").textContent = live
-    ? `✅ 證交所 ${date} 收盤價（非即時）`
-    : `⚠️ 連不上證交所，顯示 ${date} 內建範例股價`;
+  $("statusText").textContent = statusFor(date, live);
   render();
 }
-async function loadPrices(){
-  $("statusText").textContent = "⏳ 載入證交所股價…";
+function normalizeData(obj){                 // data.json 格式
+  if (!obj || !Array.isArray(obj.stocks)) return null;
+  const list = obj.stocks.map(s => ({
+    code: String(s.code), name: String(s.name),
+    price: parseFloat(s.price), change: parseFloat(s.change) || 0,
+    volume: parseFloat(s.volume) || 0,
+  })).filter(s => s.code && s.price > 0);
+  return list.length >= 10 && obj.date ? { list, date: String(obj.date) } : null;
+}
+function normalizeTwse(rows){                // 證交所 STOCK_DAY_ALL 格式
+  if (!Array.isArray(rows)) return null;
+  const list = rows.map(r => ({
+    code: r.Code, name: r.Name,
+    price: parseFloat(r.ClosingPrice),
+    change: parseFloat(r.Change) || 0,
+    volume: parseFloat(r.TradeVolume) || 0,
+  })).filter(s => s.code && s.price > 0);
+  const d = String((rows[0] || {}).Date || "");      // 民國年 YYYMMDD
+  const date = d.length === 7
+    ? `${+d.slice(0,3)+1911}-${d.slice(3,5)}-${d.slice(5,7)}` : d;
+  return list.length >= 100 && date ? { list, date } : null;
+}
+async function fetchJson(url, ms){
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), ms || 12000);
   try{
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 12000);
-    const res = await fetch("https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL",
-                            { signal: ctl.signal });
-    clearTimeout(timer);
+    const res = await fetch(url, { signal: ctl.signal, cache: "no-cache" });
     if (!res.ok) throw new Error("HTTP " + res.status);
-    const rows = await res.json();
-    const list = rows.map(r => ({
-      code: r.Code, name: r.Name,
-      price: parseFloat(r.ClosingPrice),
-      change: parseFloat(r.Change) || 0,
-      volume: parseFloat(r.TradeVolume) || 0,
-    })).filter(s => s.code && s.price > 0);
-    if (list.length < 100) throw new Error("資料異常");
-    const d = String(rows[0].Date || "");               // 民國年 YYYMMDD
-    const date = d.length === 7
-      ? `${+d.slice(0,3)+1911}-${d.slice(3,5)}-${d.slice(5,7)}` : d;
-    setStocks(list, date, true);
+    return await res.json();
+  }finally{ clearTimeout(timer); }
+}
+async function loadPrices(){
+  $("statusText").textContent = "⏳ 載入上一個工作日收盤價…";
+  try{
+    const data = normalizeData(await fetchJson("data.json"));
+    if (data){ setStocks(data.list, data.date, true); return; }
+    throw new Error("data.json 格式異常");
+  }catch(e){ /* 繼續嘗試直連證交所 */ }
+  try{
+    const data = normalizeTwse(await fetchJson(
+      "https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL"));
+    if (data){ setStocks(data.list, data.date, true); return; }
+    throw new Error("證交所資料異常");
   }catch(e){
     setStocks(FALLBACK, FALLBACK_DATE, false);
   }
@@ -364,7 +414,7 @@ function cardHTML({s, r}, amount){
       <span class="name">${esc(s.name)}</span>
       ${s.custom ? `<button class="del" data-del="${esc(s.code)}" aria-label="刪除自訂股票">✕</button>` : ""}
     </div>
-    <div class="price">股價 NT$${fmtPrice(s.price)}　${chgHTML}</div>
+    <div class="price">上一個工作日收盤價 NT$${fmtPrice(s.price)}　${chgHTML}</div>
     <div class="big">${fmt(r.shares)} <small>股</small></div>
     <div class="lots">${lotsText}</div>
     <div class="bar"><i style="width:${Math.min(100, r.util*100).toFixed(1)}%"></i></div>
@@ -452,7 +502,7 @@ $("copyBtn").addEventListener("click", async () => {
     `${s.code} ${s.name}（NT$${fmtPrice(s.price)}）：可買 ${fmt(r.shares)} 股` +
     (r.lots ? `（${fmt(r.lots)} 張${r.odd ? `+${fmt(r.odd)} 股` : ""}）` : "") +
     `，花費 NT$${fmt(r.total)}，剩 NT$${fmt(r.leftover)}`);
-  const text = `💰 NT$${fmt(amount)} 可以買多少股？（${dataDate} 收盤價${lotMode() ? "，整張" : "，零股"}）\n` +
+  const text = `💰 NT$${fmt(amount)} 可以買多少股？（上一個工作日 ${dataDate} 收盤價${lotMode() ? "，整張" : "，零股"}，僅供試算參考，非投資建議）\n` +
     lines.join("\n") + `\n試算：https://kavalan-whisky.github.io/stock-calculator/`;
   try{
     await navigator.clipboard.writeText(text);
@@ -474,7 +524,7 @@ $("copyBtn").addEventListener("click", async () => {
   loadPrices();                                // 再抓證交所最新收盤價
 })();
 
-window.__stockcalc = { calc, parseAmount,
+window.__stockcalc = { calc, parseAmount, normalizeData, normalizeTwse, statusFor,
   state: () => ({ count: stocks.size, live: dataLive, date: dataDate,
                   amount: parseAmount($("amountInput").value) }) };
 </script>
