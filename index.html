@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e1626">
+<meta name="description" content="輸入新臺幣金額，立即算出可以買多少股台積電、0050 等台股與 ETF（股數、張數、花費與剩餘現金）。">
+<title>這筆錢可以買多少股？｜TWD 股票試算</title>
+<style>
+  :root{
+    --bg:#0e1626; --panel:#16233c; --panel2:#1c2c4a; --ink:#eef2f9; --muted:#9fb0c9;
+    --gold:#f2b544; --teal:#2dd4bf; --up:#f0524f; --down:#2fbf71; --line:rgba(238,242,249,.13);
+    --safe-b:env(safe-area-inset-bottom,0px);
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  body{
+    margin:0; font-family:system-ui,-apple-system,"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif;
+    background:radial-gradient(110% 60% at 50% 0%, #1d3260 0%, var(--bg) 60%); color:var(--ink);
+    min-height:100dvh; padding:18px 14px calc(26px + var(--safe-b));
+  }
+  .wrap{max-width:1080px; margin:0 auto;}
+  header{text-align:center; margin:8px 0 16px;}
+  h1{font-size:clamp(26px,6vw,40px); margin:0 0 6px; letter-spacing:.02em;}
+  h1 .gold{color:var(--gold);}
+  header p{margin:0; color:var(--muted); font-size:15px;}
+
+  .hero{
+    background:linear-gradient(160deg,var(--panel2),var(--panel)); border:1px solid var(--line);
+    border-radius:22px; padding:20px 18px 16px; box-shadow:0 18px 44px rgba(0,0,0,.4);
+  }
+  .hero label{font-size:14px; color:var(--muted); letter-spacing:.14em; font-weight:700;}
+  .amount-row{display:flex; align-items:baseline; gap:10px; margin-top:6px;}
+  .amount-row .cur{font-size:26px; font-weight:800; color:var(--gold); white-space:nowrap;}
+  #amountInput{
+    flex:1; min-width:0; background:transparent; border:0; border-bottom:3px solid var(--gold);
+    color:var(--ink); font:inherit; font-size:clamp(38px,10vw,58px); font-weight:900;
+    padding:2px 4px; outline:none; font-variant-numeric:tabular-nums;
+  }
+  #amountWords{color:var(--teal); font-weight:700; font-size:16px; margin-top:8px; min-height:22px;}
+  .chips{display:flex; flex-wrap:wrap; gap:8px; margin-top:12px;}
+  .chip{
+    font:inherit; font-size:15px; font-weight:700; cursor:pointer; min-height:44px; padding:8px 16px;
+    border-radius:999px; border:1px solid var(--line); background:rgba(0,0,0,.25); color:var(--ink);
+  }
+  .chip:active,.chip.on{background:var(--gold); color:#241a05; border-color:var(--gold);}
+
+  .controls{
+    display:flex; flex-wrap:wrap; gap:10px 14px; align-items:center; margin:16px 0 6px;
+    background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:14px;
+  }
+  .seg{display:grid; grid-template-columns:1fr 1fr; background:rgba(0,0,0,.35); border-radius:13px; padding:4px; gap:4px;}
+  .seg button{
+    font:inherit; font-weight:800; font-size:15.5px; border:0; border-radius:10px; cursor:pointer;
+    background:transparent; color:var(--muted); min-height:46px; padding:7px 16px; line-height:1.2;
+  }
+  .seg button small{display:block; font-size:11.5px; font-weight:500;}
+  .seg button[aria-pressed="true"]{background:var(--teal); color:#04302a;}
+  .ctl{display:flex; align-items:center; gap:8px; font-size:14.5px; color:var(--muted);}
+  .ctl select,.ctl input[type="search"]{
+    font:inherit; font-size:15px; color:var(--ink); background:var(--panel2);
+    border:1px solid var(--line); border-radius:11px; min-height:46px; padding:8px 11px; outline:none;
+  }
+  .switch{position:relative; width:52px; height:30px; flex:0 0 auto;}
+  .switch input{opacity:0; width:100%; height:100%; position:absolute; margin:0; cursor:pointer; z-index:2;}
+  .switch span{position:absolute; inset:0; background:#33445f; border-radius:999px; transition:.2s;}
+  .switch span::after{content:""; position:absolute; width:24px; height:24px; border-radius:50%;
+    background:#fff; top:3px; left:3px; transition:.2s;}
+  .switch input:checked + span{background:var(--teal);}
+  .switch input:checked + span::after{transform:translateX(22px);}
+  #searchInput{flex:1 1 180px;}
+
+  .tabs{display:flex; gap:8px; margin:14px 0 4px; flex-wrap:wrap; align-items:center;}
+  .tab{
+    font:inherit; font-weight:800; font-size:15.5px; cursor:pointer; min-height:46px; padding:9px 18px;
+    border-radius:13px; border:1px solid var(--line); background:transparent; color:var(--muted);
+  }
+  .tab[aria-pressed="true"]{background:var(--gold); color:#241a05; border-color:var(--gold);}
+  #statusBar{margin-left:auto; font-size:13px; color:var(--muted); display:flex; gap:8px; align-items:center;}
+  #refreshBtn{
+    font:inherit; font-size:13px; font-weight:700; cursor:pointer; min-height:38px; padding:6px 12px;
+    border-radius:10px; border:1px solid var(--line); background:var(--panel); color:var(--ink);
+  }
+  #countLine{color:var(--muted); font-size:13.5px; margin:8px 2px 0;}
+
+  #grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(248px,1fr)); gap:12px; margin-top:12px;}
+  @media (max-width:560px){ #grid{grid-template-columns:1fr;} }
+  .card{
+    background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:15px 16px 13px;
+    position:relative; overflow:hidden;
+  }
+  .card.cant{opacity:.62;}
+  .card .top{display:flex; align-items:baseline; gap:8px;}
+  .card .code{font-weight:900; font-size:17px; color:var(--gold); font-variant-numeric:tabular-nums;}
+  .card .name{font-weight:700; font-size:16.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .card .del{margin-left:auto; background:none; border:0; color:var(--muted); font-size:16px; cursor:pointer; padding:4px;}
+  .card .price{color:var(--muted); font-size:13.5px; margin-top:3px; font-variant-numeric:tabular-nums;}
+  .chg-up{color:var(--up); font-weight:700;} .chg-down{color:var(--down); font-weight:700;}
+  .card .big{font-size:31px; font-weight:900; margin:9px 0 1px; font-variant-numeric:tabular-nums;}
+  .card .big small{font-size:16px; color:var(--muted); font-weight:700;}
+  .card .lots{color:var(--teal); font-weight:800; font-size:15.5px; min-height:21px;}
+  .bar{height:8px; background:rgba(0,0,0,.4); border-radius:99px; margin:10px 0 9px; overflow:hidden;}
+  .bar i{display:block; height:100%; background:linear-gradient(90deg,var(--teal),var(--gold)); border-radius:99px;}
+  .card .rows{font-size:13.5px; color:var(--muted); line-height:1.75; font-variant-numeric:tabular-nums;}
+  .card .rows b{color:var(--ink); float:right;}
+  .card .hint{font-size:13px; color:var(--gold); margin-top:7px; min-height:18px;}
+
+  details.custom{
+    margin-top:16px; background:var(--panel); border:1px dashed var(--line); border-radius:18px; padding:14px 16px;
+  }
+  details.custom summary{cursor:pointer; font-weight:800; font-size:15.5px; min-height:32px;}
+  .custom-form{display:flex; flex-wrap:wrap; gap:9px; margin-top:10px;}
+  .custom-form input{
+    font:inherit; font-size:15.5px; color:var(--ink); background:var(--panel2);
+    border:1px solid var(--line); border-radius:11px; min-height:48px; padding:9px 12px; outline:none; flex:1 1 150px;
+  }
+  .custom-form button,#copyBtn{
+    font:inherit; font-weight:800; font-size:15.5px; cursor:pointer; min-height:48px; padding:9px 20px;
+    border-radius:12px; border:0; background:var(--gold); color:#241a05;
+  }
+  .actions{display:flex; gap:10px; margin-top:16px; flex-wrap:wrap;}
+  #copyBtn{background:var(--panel2); color:var(--ink); border:1px solid var(--line);}
+  #emptyMsg{display:none; text-align:center; color:var(--muted); padding:36px 10px; font-size:16px;}
+  footer{color:var(--muted); font-size:12.5px; line-height:1.8; margin-top:22px; text-align:center;}
+  footer a{color:var(--teal);}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>💰 這筆錢可以買<span class="gold">多少股</span>？</h1>
+    <p>輸入新臺幣金額，立刻看台積電、0050 等台股與 ETF 能買幾股、幾張</p>
+  </header>
+
+  <section class="hero">
+    <label for="amountInput">你的預算（新臺幣 TWD）</label>
+    <div class="amount-row">
+      <span class="cur">NT$</span>
+      <input id="amountInput" type="text" inputmode="decimal" autocomplete="off"
+             value="100,000" aria-label="新臺幣金額">
+    </div>
+    <div id="amountWords"></div>
+    <div class="chips" id="chips"></div>
+  </section>
+
+  <section class="controls">
+    <div class="seg" role="group" aria-label="買進方式">
+      <button id="modeOdd" aria-pressed="true">零股<small>1 股也能買</small></button>
+      <button id="modeLot" aria-pressed="false">整張<small>1 張 = 1,000 股</small></button>
+    </div>
+    <label class="ctl"><span class="switch"><input type="checkbox" id="feeToggle"><span></span></span>含手續費估算</label>
+    <label class="ctl" id="feeCtl" style="display:none">折扣
+      <select id="feeDiscount" aria-label="手續費折扣">
+        <option value="1">無折扣</option>
+        <option value="0.6" selected>6 折</option>
+        <option value="0.28">2.8 折</option>
+      </select>
+    </label>
+    <label class="ctl">排序
+      <select id="sortSel" aria-label="排序方式">
+        <option value="default">熱門順序</option>
+        <option value="shares">可買股數多→少</option>
+        <option value="price">股價高→低</option>
+        <option value="util">資金利用率最高</option>
+        <option value="change">漲幅大→小</option>
+      </select>
+    </label>
+    <input type="search" id="searchInput" placeholder="🔍 搜尋代號或名稱，如 2330、台積電" aria-label="搜尋股票">
+  </section>
+
+  <div class="tabs" role="group" aria-label="股票分類">
+    <button class="tab" data-cat="popular" aria-pressed="true">🔥 熱門</button>
+    <button class="tab" data-cat="etf" aria-pressed="false">ETF</button>
+    <button class="tab" data-cat="all" aria-pressed="false">全部上市</button>
+    <span id="statusBar"><span id="statusText">⏳ 載入證交所股價…</span><button id="refreshBtn">↻ 更新股價</button></span>
+  </div>
+  <p id="countLine"></p>
+
+  <main id="grid" aria-live="polite"></main>
+  <p id="emptyMsg">找不到符合的股票，換個代號或名稱試試 🔍</p>
+
+  <details class="custom">
+    <summary>➕ 自訂股票（自己輸入名稱與股價）</summary>
+    <form class="custom-form" id="customForm">
+      <input id="customName" placeholder="名稱，如：我的股票" maxlength="24" required>
+      <input id="customPrice" placeholder="股價（NT$）" inputmode="decimal" required>
+      <button type="submit">加入試算</button>
+    </form>
+  </details>
+
+  <div class="actions">
+    <button id="copyBtn">📋 複製試算結果</button>
+  </div>
+
+  <footer>
+    股價來源：<a href="https://openapi.twse.com.tw/" target="_blank" rel="noopener">臺灣證券交易所 OpenAPI</a>
+    上市個股每日收盤價（非盤中即時報價）；1 張 = 1,000 股。<br>
+    手續費以 0.1425% × 折扣估算（最低 NT$20），實際費用依各券商規定。本站僅供試算參考，不構成投資建議。
+  </footer>
+</div>
+<script>
+"use strict";
+/* ═══ 這筆錢可以買多少股？TWD 股票試算 ═══
+   股價：臺灣證券交易所 OpenAPI 上市個股收盤價（免金鑰）。
+   連不上時改用內建範例股價（2026-12-11 收盤），並明確標示。 */
+
+const $ = id => document.getElementById(id);
+const POPULAR = ["2330","2317","2454","0050","0056","00878","00919","2412","2881","2882",
+                 "2382","2308","3711","2891","2603","3008","6505","1301","2002","1216"];
+const FALLBACK_DATE = "2026-12-11";
+const FALLBACK = [
+  {code:"2330",name:"台積電",price:2010,change:-100},
+  {code:"2454",name:"聯發科",price:3485,change:-310},
+  {code:"2317",name:"鴻海",price:206,change:-7},
+  {code:"2412",name:"中華電",price:168.5,change:-0.5},
+  {code:"2881",name:"富邦金",price:118.5,change:-4.5},
+  {code:"0050",name:"元大台灣50",price:86.15,change:-4.95},
+  {code:"0056",name:"元大高股息",price:45,change:-1.84},
+  {code:"00878",name:"國泰永續高股息",price:27.5,change:-0.95},
+  {code:"00919",name:"群益台灣精選高息",price:26.49,change:-0.82},
+  {code:"2002",name:"中鋼",price:17.1,change:-0.6},
+];
+const LS = "stockcalc.v1";
+const nf = new Intl.NumberFormat("zh-TW", {maximumFractionDigits:0});
+const fmt = n => nf.format(Math.round(n));
+const fmtPrice = p => p >= 100 ? fmt(p) : (Math.round(p*100)/100).toLocaleString("zh-TW");
+const esc = s => String(s).replace(/[&<>"']/g, c =>
+  ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+/* ── 金額解析：支援 100000 / 100,000 / 10萬 / 1.5億 ── */
+function parseAmount(str){
+  if (typeof str === "number") return str;
+  let s = String(str).replace(/[,，\s$NT元]/gi, "");
+  let mult = 1;
+  if (s.endsWith("億")){ mult = 1e8; s = s.slice(0,-1); }
+  else if (s.endsWith("萬")){ mult = 1e4; s = s.slice(0,-1); }
+  const n = parseFloat(s);
+  return isFinite(n) && n > 0 ? n * mult : 0;
+}
+function amountWords(n){
+  if (!n) return "請輸入大於 0 的金額（也可以打「10萬」）";
+  if (n >= 1e8) return `= ${(n/1e8).toLocaleString("zh-TW",{maximumFractionDigits:2})} 億元`;
+  if (n >= 1e4) return `= ${(n/1e4).toLocaleString("zh-TW",{maximumFractionDigits:2})} 萬元`;
+  return `= ${fmt(n)} 元`;
+}
+
+/* ── 核心試算 ── */
+function calc(amount, price, opts){
+  const { lot=false, feeRate=0 } = opts || {};
+  const step = lot ? 1000 : 1;
+  const feeOf = cost => feeRate > 0 && cost > 0
+    ? Math.max(20, Math.floor(cost * feeRate)) : 0;
+  const totalOf = sh => sh * price + feeOf(sh * price);
+  let shares = price > 0 ? Math.floor(amount / price / step) * step : 0;
+  while (shares > 0 && totalOf(shares) > amount) shares -= step;
+  while (price > 0 && totalOf(shares + step) <= amount) shares += step;
+  const cost = shares * price, fee = feeOf(cost), total = cost + fee;
+  return {
+    shares, lots: Math.floor(shares/1000), odd: shares % 1000,
+    cost, fee, total, leftover: amount - total,
+    util: amount > 0 ? total / amount : 0,
+    lotCost: 1000 * price + feeOf(1000 * price),
+    nextCost: totalOf(shares + step) - total,
+  };
+}
+
+/* ── 狀態 ── */
+let stocks = new Map();       // code -> {code,name,price,change,volume,custom?}
+let dataDate = "", dataLive = false;
+let cat = "popular";
+const saved = (() => { try { return JSON.parse(localStorage.getItem(LS) || "{}"); }
+                       catch(e){ return {}; } })();
+let custom = Array.isArray(saved.custom) ? saved.custom : [];
+
+function persist(){
+  try{ localStorage.setItem(LS, JSON.stringify({
+    amount: $("amountInput").value, lot: lotMode(), fee: $("feeToggle").checked,
+    discount: $("feeDiscount").value, sort: $("sortSel").value, custom,
+  })); }catch(e){}
+}
+const lotMode = () => $("modeLot").getAttribute("aria-pressed") === "true";
+const feeRate = () => $("feeToggle").checked
+  ? 0.001425 * parseFloat($("feeDiscount").value) : 0;
+
+/* ── 股價載入 ── */
+function setStocks(list, date, live){
+  stocks = new Map(list.filter(s => s.price > 0).map(s => [s.code, s]));
+  custom.forEach(c => stocks.set(c.code, c));
+  dataDate = date; dataLive = live;
+  $("statusText").textContent = live
+    ? `✅ 證交所 ${date} 收盤價（非即時）`
+    : `⚠️ 連不上證交所，顯示 ${date} 內建範例股價`;
+  render();
+}
+async function loadPrices(){
+  $("statusText").textContent = "⏳ 載入證交所股價…";
+  try{
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 12000);
+    const res = await fetch("https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL",
+                            { signal: ctl.signal });
+    clearTimeout(timer);
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const rows = await res.json();
+    const list = rows.map(r => ({
+      code: r.Code, name: r.Name,
+      price: parseFloat(r.ClosingPrice),
+      change: parseFloat(r.Change) || 0,
+      volume: parseFloat(r.TradeVolume) || 0,
+    })).filter(s => s.code && s.price > 0);
+    if (list.length < 100) throw new Error("資料異常");
+    const d = String(rows[0].Date || "");               // 民國年 YYYMMDD
+    const date = d.length === 7
+      ? `${+d.slice(0,3)+1911}-${d.slice(3,5)}-${d.slice(5,7)}` : d;
+    setStocks(list, date, true);
+  }catch(e){
+    setStocks(FALLBACK, FALLBACK_DATE, false);
+  }
+}
+
+/* ── 清單篩選 / 排序 ── */
+function currentList(amount){
+  const q = $("searchInput").value.trim().toLowerCase();
+  let list = [...stocks.values()];
+  if (q){
+    list = list.filter(s => s.code.toLowerCase().includes(q) ||
+                            s.name.toLowerCase().includes(q));
+  } else if (cat === "popular"){
+    const order = new Map(POPULAR.map((c,i) => [c,i]));
+    list = list.filter(s => s.custom || order.has(s.code))
+               .sort((a,b) => (a.custom?-1:order.get(a.code)) - (b.custom?-1:order.get(b.code)));
+  } else if (cat === "etf"){
+    list = list.filter(s => s.code.startsWith("00"))
+               .sort((a,b) => (b.volume||0) - (a.volume||0));
+  } else {
+    list.sort((a,b) => (b.volume||0) - (a.volume||0));
+  }
+  const opts = { lot: lotMode(), feeRate: feeRate() };
+  list = list.map(s => ({ s, r: calc(amount, s.price, opts) }));
+  const sort = $("sortSel").value;
+  if (sort === "shares") list.sort((a,b) => b.r.shares - a.r.shares);
+  else if (sort === "price") list.sort((a,b) => b.s.price - a.s.price);
+  else if (sort === "util") list.sort((a,b) => b.r.util - a.r.util);
+  else if (sort === "change") list.sort((a,b) =>
+    (b.s.change/(b.s.price-b.s.change||1)) - (a.s.change/(a.s.price-a.s.change||1)));
+  return list;
+}
+
+/* ── 畫面 ── */
+function cardHTML({s, r}, amount){
+  const chg = s.change || 0;
+  const chgPct = s.price - chg ? (chg / (s.price - chg) * 100) : 0;
+  const chgHTML = s.custom ? "自訂股價"
+    : `<span class="${chg>0?"chg-up":chg<0?"chg-down":""}">${chg>0?"▲":chg<0?"▼":"－"} ${fmtPrice(Math.abs(chg))}（${chgPct>0?"+":""}${chgPct.toFixed(2)}%）</span>`;
+  const lotsText = r.shares === 0 ? "買不起 😢"
+    : r.lots > 0 ? `= ${fmt(r.lots)} 張${r.odd ? ` + ${fmt(r.odd)} 股零股` : " 整"}`
+    : `= ${fmt(r.odd)} 股零股（不到 1 張）`;
+  const hint = r.shares === 0
+    ? `還差 NT$${fmt(r.nextCost - r.leftover)} 才買得起${lotMode() ? " 1 張" : " 1 股"}`
+    : r.lots === 0 && !lotMode()
+      ? `再加 NT$${fmt(r.lotCost - amount)} 就能買滿 1 張`
+      : `再加 NT$${fmt(r.nextCost - r.leftover)} 可多買 ${lotMode() ? "1 張" : "1 股"}`;
+  return `<article class="card${r.shares===0?" cant":""}">
+    <div class="top"><span class="code">${esc(s.custom ? "自訂" : s.code)}</span>
+      <span class="name">${esc(s.name)}</span>
+      ${s.custom ? `<button class="del" data-del="${esc(s.code)}" aria-label="刪除自訂股票">✕</button>` : ""}
+    </div>
+    <div class="price">股價 NT$${fmtPrice(s.price)}　${chgHTML}</div>
+    <div class="big">${fmt(r.shares)} <small>股</small></div>
+    <div class="lots">${lotsText}</div>
+    <div class="bar"><i style="width:${Math.min(100, r.util*100).toFixed(1)}%"></i></div>
+    <div class="rows">
+      花費${r.fee ? "（含手續費）" : ""}<b>NT$${fmt(r.total)}</b><br>
+      ${r.fee ? `其中手續費<b>NT$${fmt(r.fee)}</b><br>` : ""}
+      剩餘現金<b>NT$${fmt(r.leftover)}</b><br>
+      資金利用率<b>${(r.util*100).toFixed(1)}%</b>
+    </div>
+    <div class="hint">💡 ${hint}</div>
+  </article>`;
+}
+
+function render(){
+  const amount = parseAmount($("amountInput").value);
+  $("amountWords").textContent = amountWords(amount);
+  document.querySelectorAll("#chips .chip").forEach(ch =>
+    ch.classList.toggle("on", parseAmount(ch.dataset.amt) === amount));
+  const list = currentList(amount);
+  const shown = list.slice(0, 60);
+  $("grid").innerHTML = shown.map(x => cardHTML(x, amount)).join("");
+  $("emptyMsg").style.display = list.length ? "none" : "block";
+  $("countLine").textContent = list.length
+    ? `以 NT$${fmt(amount)} 試算，共 ${fmt(list.length)} 檔${list.length > 60 ? "（顯示前 60 檔，用搜尋縮小範圍）" : ""}`
+    : "";
+  persist();
+}
+
+/* ── 事件 ── */
+const CHIPS = [10000, 30000, 50000, 100000, 300000, 500000, 1000000, 3000000];
+$("chips").innerHTML = CHIPS.map(n =>
+  `<button class="chip" data-amt="${n}">${n >= 1e6 ? (n/1e4) + " 萬" : (n/1e4) + " 萬"}</button>`).join("");
+$("chips").addEventListener("click", e => {
+  const b = e.target.closest(".chip"); if (!b) return;
+  $("amountInput").value = fmt(+b.dataset.amt); render();
+});
+$("amountInput").addEventListener("input", render);
+$("amountInput").addEventListener("blur", () => {
+  const n = parseAmount($("amountInput").value);
+  if (n) $("amountInput").value = fmt(n);
+  render();
+});
+function setMode(lot){
+  $("modeOdd").setAttribute("aria-pressed", !lot);
+  $("modeLot").setAttribute("aria-pressed", lot);
+  render();
+}
+$("modeOdd").addEventListener("click", () => setMode(false));
+$("modeLot").addEventListener("click", () => setMode(true));
+$("feeToggle").addEventListener("change", () => {
+  $("feeCtl").style.display = $("feeToggle").checked ? "flex" : "none"; render();
+});
+$("feeDiscount").addEventListener("change", render);
+$("sortSel").addEventListener("change", render);
+$("searchInput").addEventListener("input", render);
+document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => {
+  cat = t.dataset.cat;
+  document.querySelectorAll(".tab").forEach(x =>
+    x.setAttribute("aria-pressed", x === t));
+  render();
+}));
+$("refreshBtn").addEventListener("click", loadPrices);
+$("grid").addEventListener("click", e => {
+  const b = e.target.closest("[data-del]"); if (!b) return;
+  custom = custom.filter(c => c.code !== b.dataset.del);
+  stocks.delete(b.dataset.del); render();
+});
+$("customForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const name = $("customName").value.trim();
+  const price = parseFloat($("customPrice").value.replace(/,/g, ""));
+  if (!name || !(price > 0)) return;
+  const item = { code:"C" + Date.now(), name, price, change:0, custom:true };
+  custom.push(item); stocks.set(item.code, item);
+  $("customName").value = ""; $("customPrice").value = "";
+  cat = "popular";
+  document.querySelectorAll(".tab").forEach(x =>
+    x.setAttribute("aria-pressed", x.dataset.cat === "popular"));
+  render();
+  window.scrollTo({ top: $("grid").offsetTop - 10, behavior:"smooth" });
+});
+$("copyBtn").addEventListener("click", async () => {
+  const amount = parseAmount($("amountInput").value);
+  const lines = currentList(amount).slice(0, 10).map(({s,r}) =>
+    `${s.code} ${s.name}（NT$${fmtPrice(s.price)}）：可買 ${fmt(r.shares)} 股` +
+    (r.lots ? `（${fmt(r.lots)} 張${r.odd ? `+${fmt(r.odd)} 股` : ""}）` : "") +
+    `，花費 NT$${fmt(r.total)}，剩 NT$${fmt(r.leftover)}`);
+  const text = `💰 NT$${fmt(amount)} 可以買多少股？（${dataDate} 收盤價${lotMode() ? "，整張" : "，零股"}）\n` +
+    lines.join("\n") + `\n試算：https://kavalan-whisky.github.io/stock-calculator/`;
+  try{
+    await navigator.clipboard.writeText(text);
+    $("copyBtn").textContent = "✅ 已複製！";
+  }catch(e){
+    $("copyBtn").textContent = "⚠️ 複製失敗，請手動選取";
+  }
+  setTimeout(() => $("copyBtn").textContent = "📋 複製試算結果", 2000);
+});
+
+/* ── 初始化（還原上次設定） ── */
+(function init(){
+  if (saved.amount) $("amountInput").value = saved.amount;
+  if (saved.discount) $("feeDiscount").value = saved.discount;
+  if (saved.sort) $("sortSel").value = saved.sort;
+  if (saved.fee){ $("feeToggle").checked = true; $("feeCtl").style.display = "flex"; }
+  setStocks(FALLBACK, FALLBACK_DATE, false);   // 先用範例股價立刻顯示
+  if (saved.lot) setMode(true);
+  loadPrices();                                // 再抓證交所最新收盤價
+})();
+
+window.__stockcalc = { calc, parseAmount,
+  state: () => ({ count: stocks.size, live: dataLive, date: dataDate,
+                  amount: parseAmount($("amountInput").value) }) };
+</script>
+</body>
+</html>
