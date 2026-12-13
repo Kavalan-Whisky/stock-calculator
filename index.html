@@ -131,6 +131,40 @@
   .disclaimer li{margin-bottom:5px;}
   footer{color:var(--muted); font-size:12.5px; line-height:1.8; margin-top:22px; text-align:center;}
   footer a{color:var(--teal);}
+  .linklike{background:none; border:0; color:var(--teal); font:inherit; cursor:pointer; text-decoration:underline; padding:4px;}
+
+  /* ── 首次造訪免責聲明彈窗 ── */
+  body.locked{overflow:hidden;}
+  .overlay{
+    position:fixed; inset:0; z-index:100; display:none; align-items:center; justify-content:center;
+    background:rgba(4,8,16,.78); backdrop-filter:blur(4px); padding:16px;
+  }
+  .overlay.show{display:flex;}
+  .modal{
+    background:#182741; border:1px solid rgba(242,181,68,.55); border-radius:22px;
+    width:min(560px,100%); max-height:92dvh; overflow-y:auto; padding:24px 22px 20px;
+    box-shadow:0 28px 70px rgba(0,0,0,.65);
+  }
+  .modal h2{margin:0 0 4px; font-size:23px; color:var(--gold);}
+  .modal .sub{color:var(--muted); font-size:13.5px; margin:0 0 12px;}
+  .modal ul{margin:0 0 14px; padding-left:20px; color:#e2e9f5; font-size:14.5px; line-height:1.85;}
+  .modal li{margin-bottom:6px;}
+  .agree-row{
+    display:flex; gap:11px; align-items:flex-start; background:rgba(0,0,0,.28);
+    border:1px solid var(--line); border-radius:14px; padding:13px 14px; cursor:pointer;
+    font-size:15.5px; font-weight:700; line-height:1.5;
+  }
+  .agree-row input{width:24px; height:24px; flex:0 0 auto; margin-top:1px; accent-color:var(--gold); cursor:pointer;}
+  .modal .btns{display:flex; gap:10px; margin-top:16px;}
+  .modal .btns button{
+    flex:1; font:inherit; font-weight:900; font-size:16.5px; min-height:56px;
+    border-radius:15px; cursor:pointer; border:1px solid var(--line);
+    background:transparent; color:var(--muted);
+  }
+  .modal .btns button.primary{background:var(--gold); color:#241a05; border:0; flex:1.6;}
+  .modal .btns button.primary:disabled{opacity:.38; cursor:not-allowed;}
+  #declineMsg{display:none; margin-top:14px; color:#f3b8b5; font-size:14px; line-height:1.7;}
+  #declineMsg a{color:var(--teal);}
 </style>
 </head>
 <body>
@@ -222,8 +256,35 @@
   <footer>
     股價來源：<a href="https://openapi.twse.com.tw/" target="_blank" rel="noopener">臺灣證券交易所 OpenAPI</a>
     上市個股上一個工作日收盤價（非盤中即時報價）；1 張 = 1,000 股。<br>
-    手續費以 0.1425% × 折扣估算（最低 NT$20），實際費用依各券商規定。
+    手續費以 0.1425% × 折扣估算（最低 NT$20），實際費用依各券商規定。<br>
+    <button class="linklike" id="reopenDisclaimer">重新檢視免責聲明</button>
   </footer>
+</div>
+
+<!-- 首次造訪免責聲明彈窗：須勾選同意才能進入，同意後記住不再跳出 -->
+<div class="overlay" id="disclaimerOverlay" role="alertdialog" aria-modal="true" aria-labelledby="disclaimerTitle">
+  <div class="modal">
+    <h2 id="disclaimerTitle">⚠️ 免責聲明</h2>
+    <p class="sub">首次使用本站前，請先閱讀並同意以下聲明。</p>
+    <ul>
+      <li>本站為非營利、僅供教育與資訊參考的試算工具，<b>不構成投資建議、招攬或要約</b>，亦不保證任何獲利。</li>
+      <li>股價採臺灣證券交易所公布之<b>上一個工作日（最近一個交易日）收盤價</b>，非盤中即時報價；實際成交價格可能因市況、漲跌幅與流動性而不同，試算出的股數僅供估計。</li>
+      <li>手續費、稅費與最低收費僅為估算，實際金額依各證券商規定與個人折扣為準；零股交易另有盤中／盤後等相關規定，請向往來券商確認。</li>
+      <li>資料來源可能延遲、錯誤或中斷，本站不保證資料之正確性、完整性與即時性；連不上證交所時顯示之內建範例收盤價可能已過時。</li>
+      <li>投資有風險，買賣前請自行查證官方資訊並審慎評估；投資決策與損益由使用者自行負責。</li>
+    </ul>
+    <label class="agree-row">
+      <input type="checkbox" id="disclaimerCheck">
+      <span>我已閱讀、瞭解並同意上述免責聲明</span>
+    </label>
+    <div class="btns">
+      <button id="disclaimerDecline">不同意</button>
+      <button id="disclaimerAgree" class="primary" disabled>我同意，進入網站</button>
+    </div>
+    <p id="declineMsg">您尚未同意免責聲明，無法使用本站試算功能。如需官方市場資訊，請至
+      <a href="https://www.twse.com.tw/" target="_blank" rel="noopener">臺灣證券交易所網站</a>查詢；
+      若改變心意，勾選上方同意欄即可進入。</p>
+  </div>
 </div>
 <script>
 "use strict";
@@ -545,6 +606,36 @@ $("copyBtn").addEventListener("click", async () => {
   setTimeout(() => $("copyBtn").textContent = "📋 複製試算結果", 2000);
 });
 
+/* ── 首次造訪免責聲明彈窗 ── */
+const DISCLAIMER_KEY = "stockcalc.disclaimer";
+const DISCLAIMER_VERSION = "2026-12-13";
+function showDisclaimer(){
+  $("disclaimerCheck").checked = false;
+  $("disclaimerAgree").disabled = true;
+  $("declineMsg").style.display = "none";
+  $("disclaimerOverlay").classList.add("show");
+  document.body.classList.add("locked");
+  setTimeout(() => $("disclaimerCheck").focus(), 60);
+}
+function hideDisclaimer(){
+  $("disclaimerOverlay").classList.remove("show");
+  document.body.classList.remove("locked");
+}
+$("disclaimerCheck").addEventListener("change", e => {
+  $("disclaimerAgree").disabled = !e.target.checked;
+  if (e.target.checked) $("declineMsg").style.display = "none";
+});
+$("disclaimerAgree").addEventListener("click", () => {
+  if (!$("disclaimerCheck").checked) return;
+  try{ localStorage.setItem(DISCLAIMER_KEY, DISCLAIMER_VERSION); }catch(e){}
+  hideDisclaimer();
+});
+$("disclaimerDecline").addEventListener("click", () => {
+  $("declineMsg").style.display = "block";   // 不同意：留在彈窗，不進入網站
+});
+$("reopenDisclaimer").addEventListener("click", showDisclaimer);
+/* 彈窗開啟時不接受 Esc / 點背景關閉，必須勾選同意或按不同意 */
+
 /* ── 初始化（還原上次設定） ── */
 (function init(){
   if (saved.amount) $("amountInput").value = saved.amount;
@@ -555,13 +646,17 @@ $("copyBtn").addEventListener("click", async () => {
   syncFeeUI();
   setStocks(FALLBACK, FALLBACK_DATE, false);   // 先用範例股價立刻顯示
   if (saved.lot) setMode(true);
-  loadPrices();                                // 再抓證交所最新收盤價
+  loadPrices();                                // 再抓上一個工作日收盤價
+  let agreed = null;
+  try{ agreed = localStorage.getItem(DISCLAIMER_KEY); }catch(e){}
+  if (agreed !== DISCLAIMER_VERSION) showDisclaimer();   // 首次造訪先跳免責聲明
 })();
 
 window.__stockcalc = { calc, parseAmount, normalizeData, normalizeTwse, statusFor,
   discountFactor,
   state: () => ({ count: stocks.size, live: dataLive, date: dataDate,
-                  amount: parseAmount($("amountInput").value), feeRate: feeRate() }) };
+                  amount: parseAmount($("amountInput").value), feeRate: feeRate(),
+                  disclaimerShown: $("disclaimerOverlay").classList.contains("show") }) };
 </script>
 </body>
 </html>
