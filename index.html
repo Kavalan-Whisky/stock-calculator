@@ -56,7 +56,7 @@
   .seg button small{display:block; font-size:11.5px; font-weight:500;}
   .seg button[aria-pressed="true"]{background:var(--teal); color:#04302a;}
   .ctl{display:flex; align-items:center; gap:8px; font-size:14.5px; color:var(--muted);}
-  .ctl select,.ctl input[type="search"]{
+  .ctl select,.ctl input[type="search"],.ctl input[type="number"]{
     font:inherit; font-size:15px; color:var(--ink); background:var(--panel2);
     border:1px solid var(--line); border-radius:11px; min-height:46px; padding:8px 11px; outline:none;
   }
@@ -68,6 +68,8 @@
   .switch input:checked + span{background:var(--teal);}
   .switch input:checked + span::after{transform:translateX(22px);}
   #searchInput{flex:1 1 180px;}
+  #feeCustom{width:78px; text-align:center; font-weight:800;}
+  #feeRateHint{color:var(--teal); font-size:12.5px; white-space:nowrap;}
 
   .tabs{display:flex; gap:8px; margin:14px 0 4px; flex-wrap:wrap; align-items:center;}
   .tab{
@@ -156,13 +158,20 @@
       <button id="modeLot" aria-pressed="false">整張<small>1 張 = 1,000 股</small></button>
     </div>
     <label class="ctl"><span class="switch"><input type="checkbox" id="feeToggle"><span></span></span>含手續費估算</label>
-    <label class="ctl" id="feeCtl" style="display:none">折扣
+    <span class="ctl" id="feeCtl" style="display:none"><label for="feeDiscount">折扣</label>
       <select id="feeDiscount" aria-label="手續費折扣">
         <option value="1">無折扣</option>
         <option value="0.6" selected>6 折</option>
         <option value="0.28">2.8 折</option>
+        <option value="custom">自訂折數…</option>
       </select>
-    </label>
+      <span id="customFeeWrap" style="display:none; align-items:center; gap:5px;">
+        <input type="number" id="feeCustom" value="3.8" min="0.1" max="10" step="0.1"
+               inputmode="decimal" aria-label="自訂折數（折）">
+        <span>折</span>
+      </span>
+      <small id="feeRateHint"></small>
+    </span>
     <label class="ctl">排序
       <select id="sortSel" aria-label="排序方式">
         <option value="default">熱門順序</option>
@@ -293,12 +302,27 @@ let custom = Array.isArray(saved.custom) ? saved.custom : [];
 function persist(){
   try{ localStorage.setItem(LS, JSON.stringify({
     amount: $("amountInput").value, lot: lotMode(), fee: $("feeToggle").checked,
-    discount: $("feeDiscount").value, sort: $("sortSel").value, custom,
+    discount: $("feeDiscount").value, customDiscount: $("feeCustom").value,
+    sort: $("sortSel").value, custom,
   })); }catch(e){}
 }
 const lotMode = () => $("modeLot").getAttribute("aria-pressed") === "true";
-const feeRate = () => $("feeToggle").checked
-  ? 0.001425 * parseFloat($("feeDiscount").value) : 0;
+/* 折扣係數：6 折 = 0.6；自訂折數以「折」輸入（3.8 折 = 0.38），防呆夾在 0.1～10 折 */
+function discountFactor(){
+  if ($("feeDiscount").value !== "custom")
+    return parseFloat($("feeDiscount").value) || 1;
+  const zhe = parseFloat($("feeCustom").value);
+  if (!isFinite(zhe) || zhe <= 0) return 0.38;
+  return Math.min(10, Math.max(0.1, zhe)) / 10;
+}
+const feeRate = () => $("feeToggle").checked ? 0.001425 * discountFactor() : 0;
+function syncFeeUI(){
+  $("feeCtl").style.display = $("feeToggle").checked ? "flex" : "none";
+  $("customFeeWrap").style.display =
+    $("feeDiscount").value === "custom" ? "flex" : "none";
+  $("feeRateHint").textContent =
+    `費率 ${(0.1425 * discountFactor()).toFixed(4)}%`;
+}
 
 /* ── 股價載入：上一個工作日收盤價 ──
    證交所 OpenAPI 不允許瀏覽器跨來源直接抓取（CORS），因此由 GitHub Actions
@@ -464,10 +488,18 @@ function setMode(lot){
 }
 $("modeOdd").addEventListener("click", () => setMode(false));
 $("modeLot").addEventListener("click", () => setMode(true));
-$("feeToggle").addEventListener("change", () => {
-  $("feeCtl").style.display = $("feeToggle").checked ? "flex" : "none"; render();
+$("feeToggle").addEventListener("change", () => { syncFeeUI(); render(); });
+$("feeDiscount").addEventListener("change", () => {
+  syncFeeUI(); render();
+  if ($("feeDiscount").value === "custom") $("feeCustom").select();
 });
-$("feeDiscount").addEventListener("change", render);
+$("feeCustom").addEventListener("input", () => { syncFeeUI(); render(); });
+$("feeCustom").addEventListener("blur", () => {
+  const zhe = parseFloat($("feeCustom").value);
+  $("feeCustom").value = isFinite(zhe) && zhe > 0
+    ? Math.min(10, Math.max(0.1, zhe)) : 3.8;
+  syncFeeUI(); render();
+});
 $("sortSel").addEventListener("change", render);
 $("searchInput").addEventListener("input", render);
 document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => {
@@ -517,16 +549,19 @@ $("copyBtn").addEventListener("click", async () => {
 (function init(){
   if (saved.amount) $("amountInput").value = saved.amount;
   if (saved.discount) $("feeDiscount").value = saved.discount;
+  if (saved.customDiscount) $("feeCustom").value = saved.customDiscount;
   if (saved.sort) $("sortSel").value = saved.sort;
-  if (saved.fee){ $("feeToggle").checked = true; $("feeCtl").style.display = "flex"; }
+  if (saved.fee) $("feeToggle").checked = true;
+  syncFeeUI();
   setStocks(FALLBACK, FALLBACK_DATE, false);   // 先用範例股價立刻顯示
   if (saved.lot) setMode(true);
   loadPrices();                                // 再抓證交所最新收盤價
 })();
 
 window.__stockcalc = { calc, parseAmount, normalizeData, normalizeTwse, statusFor,
+  discountFactor,
   state: () => ({ count: stocks.size, live: dataLive, date: dataDate,
-                  amount: parseAmount($("amountInput").value) }) };
+                  amount: parseAmount($("amountInput").value), feeRate: feeRate() }) };
 </script>
 </body>
 </html>
