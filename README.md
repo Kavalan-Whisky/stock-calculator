@@ -2,7 +2,7 @@
 
 輸入新臺幣金額，立即算出可以買多少股台股與 ETF。
 
-**▶ 線上玩：https://kavalan-whisky.github.io/stock-calculator/**
+**▶ 線上玩：https://whiskyboss.github.io/stock-calculator/**
 
 ## 功能
 - 輸入預算（支援 `100,000`、`10萬`、`1.5億`），或點快速金額（1 萬～300 萬）

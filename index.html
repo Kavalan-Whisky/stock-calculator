@@ -596,7 +596,7 @@ $("copyBtn").addEventListener("click", async () => {
     (r.lots ? `（${fmt(r.lots)} 張${r.odd ? `+${fmt(r.odd)} 股` : ""}）` : "") +
     `，花費 NT$${fmt(r.total)}，剩 NT$${fmt(r.leftover)}`);
   const text = `💰 NT$${fmt(amount)} 可以買多少股？（上一個工作日 ${dataDate} 收盤價${lotMode() ? "，整張" : "，零股"}，僅供試算參考，非投資建議）\n` +
-    lines.join("\n") + `\n試算：https://kavalan-whisky.github.io/stock-calculator/`;
+    lines.join("\n") + `\n試算：https://whiskyboss.github.io/stock-calculator/`;
   try{
     await navigator.clipboard.writeText(text);
     $("copyBtn").textContent = "✅ 已複製！";
